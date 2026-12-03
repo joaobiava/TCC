@@ -17,9 +17,9 @@ vértice de reinício afetam a qualidade das recomendações.
 | Modelo | Vértices |
 |--------|----------|
 | UI     | usuário, item |
-| UIS    | + sessão |
-| LUIS   | + localização |
-| DLUIS  | + dispositivo |
+| UIS    | usuário, item, sessão |
+| LUIS   | usuário, item, sessão, localização |
+| DLUIS  | usuário, item, sessão, localização, dispositivo |
 
 ## Dataset
 
