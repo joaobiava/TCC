@@ -131,7 +131,7 @@ def execute_timeWindow(G, all_users, ts_begin, ts_end, edges_by_time, timestamps
     all_precisions = []
     all_ndcgs = []
 
-    current_time = ts_begin + TIME_WINDOW
+    current_time = ts_begin + TIME_WINDOW*8
 
     clicked_per_user = {
         user_index: set()

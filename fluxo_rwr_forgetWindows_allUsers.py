@@ -57,14 +57,10 @@ FUNCAO RwR
 =============================================================================================
 """
 def recommend_with_rwr_timeWindow(G: Graph, clicked, user_id, top_k, beta):
-    if(user_id not in G):
-        print("user not found")
-        return []
-
     personalization_target_user = {user_id: 1}
 
     # RWR
-    scores = nx.pagerank(G, alpha=1 - beta, personalization=personalization_target_user)
+    scores = nx.pagerank_scipy(G, alpha=1 - beta, personalization=personalization_target_user, tol=1e-005)
     
     # Filtra itens q o usuario ainda n viu
     recommendations = []
@@ -86,7 +82,7 @@ def precision_topK(recommended, relevants):
     if not recommended or not relevants:
         return 0
     recommended_items = set(item for item, _ in recommended)
-    return len(recommended_items & relevants) / TOP_KS #
+    return len(recommended_items & relevants) / len(relevants) #
 
 def ndcg_topK(recommended, relevants):
     if not recommended or not relevants:
@@ -140,15 +136,16 @@ def execute_time_window(G, users, ts_begin, ts_end, edges_by_time, timestamps_on
         future_sub = build_subGraph(G, edges_by_time, timestamps_only, current_time + TIME_WINDOW)
 
         timestamp_readable = pd.to_datetime(current_time, unit='ms')
-        # print("\n" + "="*60)
-        # print(f"JANELA: {timestamp_readable}")
-        # print("="*60)
+        print("\n" + "="*60)
+        print(f"JANELA: {timestamp_readable}")
+        print("="*60)
 
         valid_users = {
             node
             for node in set(current_sub.nodes()) & set(future_sub.nodes())
             if G.nodes[node].get("tipo") == USER
         }
+        print(len(valid_users))
 
         for user_id in valid_users:
             clicked = clicked_per_user[user_id]
@@ -167,10 +164,10 @@ def execute_time_window(G, users, ts_begin, ts_end, edges_by_time, timestamps_on
             if not relevants:
                 continue
 
-            # inicio = time.perf_counter()
+            inicio = time.perf_counter()
             recommended = recommend_with_rwr_timeWindow(current_sub, clicked, user_id, topK, beta)
-            # fim = time.perf_counter()
-            # print(f"[USER] {user_id} tempo decorrido do RwR: {fim-inicio}")
+            fim = time.perf_counter()
+            print(f"[USER] {user_id} tempo decorrido do RwR: {fim-inicio}")
             # print(f"top-{topK} recomendacoes:")
             # for artigo, score in recommended:
             #     print(
@@ -181,10 +178,10 @@ def execute_time_window(G, users, ts_begin, ts_end, edges_by_time, timestamps_on
             p = precision_topK(recommended, relevants)
             n = ndcg_topK(recommended, relevants)
 
-            # print(
-            #     f"Precision={p} | "
-            #     f"nDCG={n}"
-            # )
+            print(
+                f"Precision={p} | "
+                f"nDCG={n}"
+            )
 
             all_precisions.append(p)
             all_ndcgs.append(n)

@@ -213,7 +213,7 @@ if __name__ == "__main__":
     print("4 - grafo regions + users + sessions + devices + items")
     choice = int(input("escolha qual grafo deseja funfar\n"))
 
-    graph_name = {1: 'users_items', 2: 'users_sessions_items', 3: 'devices_users_sessions_items', 4: 'devices_users_sessions_regions_items'}[choice]
+    graph_name = {1: 'append_users_items', 2: 'append_users_sessions_items', 3: 'append_devices_users_sessions_items', 4: 'append_devices_users_sessions_regions_items'}[choice]
 
     logging.basicConfig(
         level=logging.INFO,

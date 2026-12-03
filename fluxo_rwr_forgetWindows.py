@@ -7,29 +7,18 @@ import sys
 import time
 import logging
 from models_and_save_graphs import (existing_file, users_items, users_sessions_items, 
-                                    devices_users_sessions_items, devices_users_sessions_items_regions)
+                                    devices_users_sessions_items, devices_users_sessions_items_regions, 
+                                    USER, USER_OFFSET, ITEM, ITEM_OFFSET, SESSION, SESSION_OFFSET, 
+                                    DEVICE, DEVICE_OFFSET, REGION, REGION_OFFSET, TS_CUTOFF)
 import math
 import bisect
 
-# variaveis 'tipo' montadas no grafo
-USER = 0
-ITEM = 1
-SESSION = 2
-REGION = 3
-DEVICE = 4
-USER_OFFSET = 1_000_000_000
-ITEM_OFFSET = 2_000_000_000
-SESSION_OFFSET = 3_000_000_000
-REGION_OFFSET = 4_000_000_000
-DEVICE_OFFSET = 5_000_000_000
-
 #deixei umas config global aq, mais facil
 USER_ID = USER_OFFSET + 1709
-TOP_KS = [5, 10, 15, 20]
+TOP_KS = 20
 MS_DAY = 1000 * 60 * 60 * 24  # 1 dia em timestamp
 TIME_WINDOW = MS_DAY * 2 # 2 dias para fazer atualizacoes
-BETAS = [0.1, 0.15, 0.2, 0.25, 0.3]
-TS_CUTOFF = int(pd.Timestamp('2017-10-18').timestamp() * 1000)
+BETAS = [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5]
 
 """
 =============================================================================================
@@ -53,20 +42,6 @@ FUNCAO DAR ATUALIZAR ITENS CLICADOS
 =============================================================================================
 """
 def update_clicked(G: Graph, clicked):
-    # target_user_neighbors = list(G.neighbors(user_id))
-    # is_session = any(G.nodes[v].get('tipo') == 'session' for v in target_user_neighbors)
-
-    # if is_session:
-    #     sessions = [v for v in target_user_neighbors if G.nodes[v].get('tipo') == 'session']
-    #     for s in sessions:
-    #         for neighbors in G.neighbors(s):
-    #             if G.nodes[neighbors].get('tipo') == 'item':
-    #                 clicked.add(neighbors)
-    # else:
-    #     for neighbors in G.neighbors(user_id):
-    #         if G.nodes[neighbors].get('tipo') == 'item':
-    #             clicked.add(neighbors)
-
     for neighbor in G.neighbors(USER_ID):
         tipo = G.nodes[neighbor].get('tipo')
 
@@ -105,14 +80,14 @@ def recommend_with_rwr_timeWindow(G: Graph, clicked, top_k, beta):
 
 """
 =============================================================================================
-FUNCAO PRECISION + NGCG
+FUNCAO PRECISION + nDCG
 =============================================================================================
 """
 def precision_topK(recommended, relevants):
     if not recommended or not relevants:
         return 0
     recommended_items = set(item for item, _ in recommended)
-    return len(recommended_items & relevants) / len(recommended_items)
+    return len(recommended_items & relevants) / TOP_KS
 
 def ndcg_topK(recommended, relevants):
     if not recommended or not relevants:
@@ -124,10 +99,10 @@ def ndcg_topK(recommended, relevants):
             dcg += 1 / math.log2(i + 2)  # log2(posição + 1), posição começa em 1
 
     # ideal DCG — todos os acertos no topo da lista
-    ideal_hits = min(len(relevants), len(recommended))
-    idcg = sum(1 / (i + 2) for i in range(ideal_hits))
+    #ideal_hits = min(len(relevants), len(recommended))
+    #idcg = sum(1 / (i + 2) for i in range(ideal_hits))
 
-    return dcg / idcg if idcg > 0 else 0.0
+    return dcg / len(relevants) #idcg if idcg > 0 else 0.0
 
 """
 =============================================================================================
@@ -209,29 +184,28 @@ def execute_time_window(G, ts_begin, ts_end, edges_by_time, timestamps_only, top
         # leve otmizacao pra nao precisar ficar fazendo o future sub muitas vezes
         current_sub = future_sub
         #pula pra proxima janela de tempo
-        current_time += TIME_WINDOW  #de acordo com a janela de tempo
+        current_time += TIME_WINDOW
 
     return precisions, ndcgs
 
 def execute_hiperparams(G, ts_begin, ts_end):
     results = []
-    total_combinations = len(BETAS) * len(TOP_KS)
+    total_combinations = len(BETAS)
     current_combination = 0
     
     edges_by_time, timestamps_only = create_time_index(G)
     
     for beta in BETAS:
-        for topK in TOP_KS:
-            current_combination += 1
-            log.info(f"[{current_combination}/{total_combinations}] beta={beta} | top_k={topK}")
-            
-            precisions, ndcgs = execute_time_window(G, ts_begin, ts_end, edges_by_time, timestamps_only, topK, beta)
+        current_combination += 1
+        log.info(f"[{current_combination}/{total_combinations}] beta={beta} | top_k={TOP_KS}")
+        
+        precisions, ndcgs = execute_time_window(G, ts_begin, ts_end, edges_by_time, timestamps_only, TOP_KS, beta)
 
-            mean_precision = sum(precisions) / len(precisions) if precisions else 0
-            mean_ndcg = sum(ndcgs) / len(ndcgs) if ndcgs else 0
+        mean_precision = sum(precisions) / len(precisions) if precisions else 0
+        mean_ndcg = sum(ndcgs) / len(ndcgs) if ndcgs else 0
 
-            log.info(f"\tPrecision@{topK}: {mean_precision} | nDCG{topK}: {mean_ndcg}")
-            results.append((beta, topK, mean_precision, mean_ndcg))
+        log.info(f"\tPrecision@{TOP_KS}: {mean_precision} | nDCG{TOP_KS}: {mean_ndcg}")
+        results.append((beta, TOP_KS, mean_precision, mean_ndcg))
 
     results.sort(key=lambda x: x[3], reverse=True)
     log.info(f"\n{'='*60}")

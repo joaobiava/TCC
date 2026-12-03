@@ -17,7 +17,7 @@ import random
 TOP_KS = 20
 MS_DAY = 1000 * 60 * 60 * 24  # 1 dia em timestamp
 TIME_WINDOW = MS_DAY * 2 # 2 dias para fazer atualizacoes
-ALFAS = [0.15]
+ALFAS = [0.2, 0.15]
 NUM_PASSEIOS = 5000
 tempoMaximo = 500
 
@@ -43,50 +43,29 @@ def update_clicked(G, clicked, user_idx):
                 if G.vs[candidate]['tipo'] == ITEM:
                     clicked.add(candidate)
 
-def recommend_with_rwr(current_sub, clicked, user_index, alfa):
-    if current_sub.degree(user_index) == 0:
+def recommend_with_rwr(G, clicked, user_index, beta):
+    if G.degree(user_index) == 0:
         return []
     
-    # fazer dessa forma nao deixar criar duplicatas das sessoes, ercorrerendo menos vezes do loop. E como o foco é apenas pegar qual foi a ultima sessao, nao afeta em nada
-    user_sessions = list(set(neighbor for neighbor in current_sub.neighbors(user_index) if current_sub.vs[neighbor]['tipo'] == SESSION))
-
-    if user_sessions:
-        maior_timestamp = 0
-        last_session = None
-        
-        # percorre as sesoes pra ver qual a ultima acessada na janela de tempo
-        for session in user_sessions:
-            aresta_id = current_sub.get_eid(user_index, session, directed=False)
-            timestamp_atual = current_sub.es[aresta_id]['timestamp']
-            
-            if timestamp_atual > maior_timestamp:
-                maior_timestamp = timestamp_atual
-                last_session = session
-                
-        restart_nodes = [last_session]
-    else:
-        restart_nodes = [user_index]
-        
-
     # Dicionário para contabilizar as visitas a cada vértice
     contagem_visitas = {}
 
     inicio = time.perf_counter()
     for _ in range(NUM_PASSEIOS):
-        no_atual = random.choice(restart_nodes)
+        no_atual = user_index
 
-        while random.random() > alfa:
-            vizinhos = list(current_sub.neighbors(no_atual))
+        while random.random() > beta:
+            vizinhos = G.neighbors(no_atual)
 
             if not vizinhos:
-                no_atual = random.choice(restart_nodes)
+                no_atual = user_index
                 continue
             
             # Sorteia um vizinho aleatoriamente
             no_atual = random.choice(vizinhos)
 
             # CORREÇÃO: Garante que APENAS itens entram no dicionário
-            if current_sub.vs[no_atual]['tipo'] == ITEM:
+            if G.vs[no_atual]['tipo'] == ITEM:
                 # Se não existir, inicia com 0 e soma 1. Se existir, soma 1.
                 contagem_visitas[no_atual] = contagem_visitas.get(no_atual, 0) + 1
 
@@ -96,13 +75,16 @@ def recommend_with_rwr(current_sub, clicked, user_index, alfa):
 
     recommendations = []
     
+    # CORREÇÃO: Usa no_idx no lugar de no_atual
     for no_idx, visitas in contagem_visitas.items():
-        if visitas > 0 and no_idx not in clicked:
-            recommendations.append((no_idx, visitas))
+        if visitas > 0:
+            if no_idx not in clicked:
+                recommendations.append((no_idx, visitas))
 
     if not recommendations:
         return []
 
+    # Ordena os itens mais visitados e retorna os top-k
     recommendations.sort(key=lambda x: x[1], reverse=True)
     return recommendations[:TOP_KS]
 
@@ -138,32 +120,26 @@ def execute_timeWindow(G, all_users, ts_begin, ts_end, edges_by_time, timestamps
         user_index: set()
         for user_index in all_users
     }
-    inicio = time.perf_counter()
+
     current_sub = build_subGraph(G, edges_by_time, timestamps_only, current_time)
-    fim = time.perf_counter()
-    print(f"Demorou {fim - inicio}s para montar o subgrafo da janela atual")
 
     while current_time <= ts_end:
-        inicio = time.perf_counter()
+        future_time = min(current_time + TIME_WINDOW, ts_end)
+
         future_sub = build_subGraph(G, edges_by_time, timestamps_only, current_time + TIME_WINDOW)
-        fim = time.perf_counter()
-        print(f"Demorou {fim - inicio}s para montar o subgrafo da janela futura")
 
         timestamp_readable = pd.to_datetime(current_time, unit='ms')
         log.info("="*60)
         log.info(f"JANELA: {timestamp_readable}")
         log.info("="*60)
 
-        current_users = [u for u in all_users if current_sub.degree(u) > 0]
+        current_users = {u for u in all_users if current_sub.degree(u) > 0}
         future_users = {u for u in all_users if future_sub.degree(u) > 0}
-        valid_users = [u for u in current_users if u in future_users]
+        valid_users = current_users & future_users
 
         for user in current_users:
             clicked = clicked_per_user[user]
             update_clicked(current_sub, clicked, user)
-
-        window_precisions = []
-        window_ndcgs = []
 
         for user_index in valid_users:
             clicked = clicked_per_user[user_index]
@@ -186,23 +162,14 @@ def execute_timeWindow(G, all_users, ts_begin, ts_end, edges_by_time, timestamps
             p = precision_topK(recommended, relevants)
             n = ndcg_topK(recommended, relevants)
 
-            window_precisions.append(p)
-            window_ndcgs.append(n)
-
             # print(f"precision={p} | nDCG={n}")
 
             all_precisions.append(p)
             all_ndcgs.append(n)
-
-        log.info("-"*60)
-        window_mean_p = sum(window_precisions) / len(window_precisions)
-        window_mean_n = sum(window_ndcgs) / len(window_ndcgs)
-        log.info(f"RESUMO DA JANELA: {timestamp_readable}")
-        log.info(f"  P@K parcial: {window_mean_p:.4f} | nDCG@K parcial: {window_mean_n:.4f}")
-        log.info("="*60 + "\n")
     
-        current_time += TIME_WINDOW
+        current_time = future_time
         current_sub = future_sub
+
 
     return all_precisions, all_ndcgs
 

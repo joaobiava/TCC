@@ -132,26 +132,26 @@ if __name__ == "__main__":
     files = glob.glob(os.path.join(folder, "*.csv"))
 
     # funfou essa parte de carregar o grafo
-    if os.path.exists(path_simple_graph):
-        G = load_graph(path_simple_graph)
-    else:
-        #execucao com liberacao de memoria
-        inicio = time.perf_counter()
-        G = users_items_itertuples(files)
-        fim = time.perf_counter()
-        print(f"funcao users_items_itertuples demorou {fim - inicio} segundos")
-        save_graph(G, path_simple_graph)
+    # if os.path.exists(path_simple_graph):
+    #     G = load_graph(path_simple_graph)
+    # else:
+    #     #execucao com liberacao de memoria
+    #     inicio = time.perf_counter()
+    #     G = users_items_itertuples(files)
+    #     fim = time.perf_counter()
+    #     print(f"funcao users_items_itertuples demorou {fim - inicio} segundos")
+    #     save_graph(G, path_simple_graph)
 
-    #executa rwr no grafo mais simples (users + items)
-    inicio = time.perf_counter()
-    recomendacoes = recommend_with_rwr(G, user_id="u_1709", top_k=20)
-    print(f"Recomendações para usuário 1709:")
-    for artigo, score in recomendacoes:
-        print(f"\tArtigo {artigo} — score: {score}")
-    fim = time.perf_counter()
-    print(f"funcao rwr demorou {fim - inicio} segundos")
+    # #executa rwr no grafo mais simples (users + items)
+    # inicio = time.perf_counter()
+    # recomendacoes = recommend_with_rwr(G, user_id="u_1709", top_k=20)
+    # print(f"Recomendações para usuário 1709:")
+    # for artigo, score in recomendacoes:
+    #     print(f"\tArtigo {artigo} — score: {score}")
+    # fim = time.perf_counter()
+    # print(f"funcao rwr demorou {fim - inicio} segundos")
 
-    sys.exit(0)
+    # sys.exit(0)
 
     #execucao liberando memoria (campos escolhidos pro grafo final)
     if os.path.exists(path_complete_graph):

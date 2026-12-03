@@ -77,3 +77,48 @@ df_final = df_final.sort_values(by='click_timestamp')
 # 2017-11-13 20:04:14.886 (ultimo click do sistema)
 
 print(df_final['click_timestamp'])
+
+MS_DAY = 1000 * 60 * 60 * 24
+
+df_final['data'] = pd.to_datetime(df_final['click_timestamp']).dt.date
+cliques_por_dia = df_final.groupby('data').size().sort_index()
+
+print(f"Total de cliques: {len(df_final)}")
+print(f"Período: {cliques_por_dia.index[0]} → {cliques_por_dia.index[-1]}")
+print(f"\nCliques por dia:")
+for data, count in cliques_por_dia.items():
+    print(f"  {data} → {count} cliques")
+
+
+# --- CORREÇÃO E ANÁLISE DE USUÁRIOS POR DIA ---
+
+# 1. Extrai a data corretamente (sem re-converter o timestamp)
+df_final['data'] = df_final['click_timestamp'].dt.date
+
+# 2. Conta quantos cliques e quantos usuários ÚNICOS interagiram em cada dia específico
+Contagem_diaria = df_final.groupby('data').agg(
+    Cliques=('user_id', 'count'),
+    Usuarios_Unicos_Do_Dia=('user_id', 'nunique')
+).sort_index()
+
+# 3. Calcula o Acumulado de Usuários Únicos (Efeito Bola de Neve do Subgrafo)
+# Descobrimos o primeiro dia de vida de cada usuário no dataset
+primeiro_click_usuario = df_final.groupby('user_id')['data'].min().reset_index()
+# Contamos quantos "novos" usuários nascem a cada dia e fazemos a soma acumulada (.cumsum)
+novos_usuarios_por_dia = primeiro_click_usuario.groupby('data').size().cumsum()
+
+# 4. Junta tudo em um DataFrame para exibir um relatório limpo
+relatorio_temporal = Contagem_diaria.copy()
+relatorio_temporal['Usuarios_Acumulados_Grafo'] = novos_usuarios_por_dia
+
+# Print dos Resultados
+print("\n" + "="*80)
+print("RELATÓRIO DE EVOLUÇÃO TEMPORAL DO DATASET")
+print("="*80)
+print(f"{'Data':<12} | {'Total Cliques':<15} | {'Usuários Únicos/Dia':<22} | {'Usuários Acumulados':<20}")
+print("-"*80)
+
+for data, row in relatorio_temporal.iterrows():
+    print(f"{str(data):<12} | {row['Cliques']:<15,} | {row['Usuarios_Unicos_Do_Dia']:<22,} | {row['Usuarios_Acumulados_Grafo']:<20,}")
+
+print("="*80)
